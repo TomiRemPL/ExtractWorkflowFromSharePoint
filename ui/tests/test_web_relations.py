@@ -193,3 +193,43 @@ def test_mermaid_renders_all_edges_with_distinct_node_classes():
     assert '["Beta (systemowa)"]:::systemList' in code
     assert '["Outside"]:::externalList' in code
     assert '"Lookup 44"' in code
+
+
+def test_mermaid_highlights_only_explicitly_selected_tables():
+    lists = [
+        ListItemView("a", "Wybrana", ""),
+        ListItemView("b", "Powiazana", ""),
+        ListItemView("s", "Systemowa", "", is_system=True),
+    ]
+    edges = [RelationEdgeView("ab", "a", "b", "Lookup", "")]
+    code = _build_mermaid(lists, edges, highlighted_keys={"a"})
+    assert "classDef selectedList" in code
+    assert '["Wybrana"]:::selectedList' in code
+    assert '["Powiazana"]:::userList' in code
+    assert '["Systemowa (systemowa)"]:::systemList' in code
+
+
+
+def test_relations_updates_shared_relations_view_state(relations_form):
+    state, _, _, _, _, _, select, data = relations_form
+    assert state.relations_view is not None
+    assert state.relations_view.data is data
+    assert state.relations_view.selected_keys == {"a"}
+    assert [item.key for item in state.relations_view.visible_lists] == ["a", "b", "c"]
+    assert [edge.key for edge in state.relations_view.visible_edges] == ["ab", "ca"]
+
+    captured = []
+    state.on_relations_change(captured.append)
+    select("c")
+    assert captured
+    assert captured[-1] is state.relations_view
+    assert state.relations_view.selected_keys == {"c"}
+    assert [edge.key for edge in state.relations_view.visible_edges] == ["ca"]
+
+
+def test_relations_tables_show_all_rows_and_compact_style(relations_form):
+    _, list_table, edge_table, _, _, _, _, _ = relations_form
+    for tbl in (list_table, edge_table):
+        assert tbl.pagination == {"rowsPerPage": 0}
+        assert tbl.props.get("dense") is True
+        assert "dora-compact-table" in tbl.classes

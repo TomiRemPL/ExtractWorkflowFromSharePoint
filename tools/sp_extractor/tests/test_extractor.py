@@ -96,7 +96,7 @@ def _row(item_id: int, etag: str = '"1"', **values):
     return {"odata.type": "SP.Data.ListItem", "odata.etag": etag, "ID": item_id, "Id": item_id, **values}
 
 
-def _data_client(pages_for, counts=(2, 2), base_template=100):
+def _data_client(pages_for, counts=(2, 2), base_template=100, checked_out=()):
     """Mocked client (no SharePoint): one list, items served by ``pages_for(path)``."""
     client = MagicMock(spec=SharePointClient)
     client.base_url = "https://sp.example/sites/test"
@@ -111,9 +111,13 @@ def _data_client(pages_for, counts=(2, 2), base_template=100):
 
     def get_all(path):
         if path == "_api/web/lists?$select=*":
-            return [{"Id": LIST_ID, "Title": "Lista testowa", "BaseTemplate": base_template}]
+            return [{"Id": LIST_ID, "Title": "Lista testowa", "BaseTemplate": base_template,
+                     "BaseType": 1 if base_template == 101 else 0}]
         if path == f"{G_URL}/fields?$select=*":
             return FIELDS
+        if path == f"{G_URL}/GetCheckedOutFiles()":
+            return [{"ServerRelativePath": {"DecodedUrl": f"/sites/test/Docs/{name}"}, "CheckedOutById": 9}
+                    for name in checked_out]
         return []
 
     client.get.side_effect = get
@@ -159,6 +163,25 @@ def test_extractor_flags_incomplete_data(tmp_path: Path, rows, counts, message):
     assert any(message in error for error in data["errors"])
     assert manifest["errors"][0]["list_id"] == LIST_ID
 
+
+@pytest.mark.parametrize(
+    ("checked_out", "complete"),
+    [(["a.docx"], True), (["a.docx"], False)],
+)
+def test_extractor_explains_missing_rows_with_checked_out_files(tmp_path: Path, checked_out, complete):
+    counts = (2, 2) if complete else (3, 3)
+    client = _data_client(lambda path: ([_row(1)], 1), counts=counts, base_template=101, checked_out=checked_out)
+
+    manifest = SharePointExtractor(client=client, output_dir=tmp_path, include_data=True).run()
+
+    data = manifest["lists"][0]["data"]
+    assert data["checked_out_without_version"] == [{"name": "a.docx", "checked_out_by_id": 9}]
+    assert manifest["complete"] is complete
+    if complete:
+        assert data["status"] == "complete" and data["errors"] == []
+        assert any("no checked-in version" in note for note in data["notes"])
+    else:
+        assert data["status"] == "incomplete" and "1 of the missing items" in data["errors"][0]
 
 def test_extractor_chunked_fallback_merges_by_id(tmp_path: Path):
     def pages_for(path):
@@ -271,6 +294,8 @@ def test_extractor_skips_superseded_versions_and_normalizes_library_names(tmp_pa
         if "lists(guid'list-1')/workflowassociations" in path:
             return [{"Id": "a1", "Name": "WF", "Enabled": True},
                     {"Id": "a0", "Name": "WF (poprzednia wersja: 06.10.2025 16:05:24)", "Enabled": False}]
+        if path == "_api/web/workflowassociations":
+            return [{"Id": "s0", "Name": "Witryna (poprzednia wersja: 2022-01-27 15:23:12)", "Enabled": False}]
         if "lists(guid'nw-lib')/items" in path:
             return [{"Title": "WF.xoml.wfconfig.xml", "WorkflowCategory": "List",
                      "AssociatedListID": "{LIST-1}", "IsProduction": True},
@@ -285,6 +310,7 @@ def test_extractor_skips_superseded_versions_and_normalizes_library_names(tmp_pa
 
     statuses = {wf["workflow_name"]: wf["status"] for wf in manifest["workflows"]}
     assert statuses == {"WF": "exported", "WF (poprzednia wersja: 06.10.2025 16:05:24)": "superseded",
+                        "Witryna (poprzednia wersja: 2022-01-27 15:23:12)": "superseded",
                         "Wielokrotny": "exported"}
     assert manifest["complete"] is True and manifest["errors"] == []
     assert client.export_nintex_workflow.call_count == 2

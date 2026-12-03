@@ -29,7 +29,23 @@ Wszystkie polecenia poniżej uruchamiaj z katalogu głównego repozytorium.
 
 ## Tryb graficzny (GUI)
 
-### Uruchomienie
+### Web GUI (NiceGUI — zalecane)
+
+```powershell
+uv run python main_web.py --show
+```
+
+Opcja `--port <numer>` pozwala zmienić port serwera HTTP (domyślnie `8080`, lub zmienna `DORA_WEB_PORT`).
+
+Web GUI udostępnia wszystkie moduły w przeglądarce w zwartym układzie (tabele z listami i polami wyświetlają domyślnie wszystkie wiersze bez stronicowania). W sekcji **3. Automatyzacje** zawiera m.in. podstronę **Pobieranie danych**:
+
+- **Eksport danych offline (LEFT JOIN po relacjach Lookup)** z wyborem formatu pliku wynikowego:
+  - **Excel (`.xlsx`)** *(domyślny)* — poprawnie przechowuje pola wielowierszowe (znaki nowej linii wewnątrz komórek), ustawia zawijanie tekstu, zamrożony nagłówek i autofiltr; komórki przekraczające limit Excela (32 767 znaków) są bezpiecznie przycinane z ostrzeżeniem.
+  - **Parquet (`.parquet`)** — format kolumnowy (kompresja `snappy`) dla dużych zbiorów danych oraz pól tekstowych dłuższych niż 32 767 znaków, gotowy do bezpośredniego wczytania w Power BI.
+  - **CSV (`.csv`)** — z wyborem separatora (`;`, `,`, `\t`) oraz kodowania (`UTF-8 z BOM`, `UTF-8`, `Windows-1250`).
+- **Zapisywanie i wczytywanie konfiguracji** (**Zapisz konfigurację** / **Wczytaj konfigurację**) — zapisuje wybraną listę główną, zestaw pól, format pliku, ustawienia CSV i limit podglądu do plików JSON w `config/data_export_presets/`, dzięki czemu powtarzalne zrzuty danych nie wymagają ponownego wybierania pól.
+
+### Klasyczne GUI (Tkinter) — uruchomienie
 
 ```powershell
 uv run python tools\gui.py
@@ -255,6 +271,10 @@ Katalogi `DaneZeSkryptu*` i `out*` zawierają dane i konfigurację biznesową. S
 ## Struktura projektu
 
 ```text
+main_web.py                    Punkt startowy Web GUI (NiceGUI)
+core/                          Warstwa usług (konfiguracja, eksport danych, automatyzacje)
+ui/                            Komponenty i zakładki Web GUI (NiceGUI)
+config/data_export_presets/    Zapisane konfiguracje eksportu danych (JSON)
 tools/
   gui.py                       Interfejs graficzny (Tkinter)
   sp_extractor/                Ekstraktor SharePoint 2019

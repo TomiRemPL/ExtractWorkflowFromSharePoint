@@ -58,7 +58,7 @@ class ExpressionEditor:
             self.alias = ui.input("Alias", value="source").props("outlined dense").classes("w-full")
             self.field_select = ui.select(
                 catalog_field_options(catalog, mode="readable"), label="Pole z katalogu", with_input=True,
-            ).props("outlined dense").classes("w-full")
+            ).props("outlined dense options-dense").classes("w-full")
             self.field = ui.input("Pole (GUID lub nazwa ręczna)", value="").props("outlined dense").classes("w-full")
             self.field.set_visibility(False)
             self.literal = ui.input("Literał JSON", value="null").props("outlined dense").classes("w-full")

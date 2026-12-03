@@ -88,8 +88,8 @@ def build_designer_tab(state: AppState):
                         {"name": "steps", "label": "Kroki", "field": "steps", "align": "left"},
                     ],
                     rows=[],
-                    pagination=10,
-                ).classes("w-full")
+                    pagination=0,
+                ).props("dense flat bordered").classes("w-full dora-compact-table")
             with ui.tab_panel("trace").classes("p-0 gap-2"):
                 sim_trace_filter = ui.input(
                     placeholder="Filtruj po elemencie, węźle, zmiennej lub wyniku...",
@@ -104,8 +104,8 @@ def build_designer_tab(state: AppState):
                         {"name": "next_port", "label": "Wyjście", "field": "next_port", "align": "left"},
                     ],
                     rows=[],
-                    pagination=12,
-                ).classes("w-full")
+                    pagination=0,
+                ).props("dense flat bordered").classes("w-full dora-compact-table")
                 sim_trace_filter.bind_value(sim_trace_table, "filter")
         sim_warnings = ui.textarea(label="Ostrzeżenia", value="").props("readonly outlined autogrow").classes("w-full text-xs")
         with ui.row().classes("w-full justify-end"):
@@ -134,8 +134,8 @@ def build_designer_tab(state: AppState):
                 {"name": "sources", "label": "Elementy źródłowe", "field": "sources", "align": "left"},
             ],
             rows=[],
-            pagination=10,
-        ).classes("w-full")
+            pagination=0,
+        ).props("dense flat bordered").classes("w-full dora-compact-table")
         online_details = ui.textarea(label="Szczegóły odczytu", value="").props("readonly outlined autogrow").classes("w-full font-mono text-xs")
         with ui.row().classes("w-full items-center justify-between gap-4"):
             with ui.row().classes("gap-3"):
@@ -248,7 +248,7 @@ def build_designer_tab(state: AppState):
             site_input = ui.input(label="Witryna SharePoint", value=designer_state["graph"]["site"]).classes("flex-1").props("outlined dense")
             source_list_input = ui.input(label="GUID listy źródłowej", value=designer_state["graph"]["source_list_id"]).classes("w-72").props("outlined dense")
             source_list_input.set_visibility(False)
-            source_list_select = ui.select(catalog_list_options(state.catalog), label="Lista źródłowa", with_input=True).classes("w-72").props("outlined dense")
+            source_list_select = ui.select(catalog_list_options(state.catalog), label="Lista źródłowa", with_input=True).classes("w-72").props("outlined dense options-dense")
 
         with ui.row().classes("w-full items-end gap-3 flex-wrap"):
             scope_select = ui.select(
@@ -293,7 +293,7 @@ def build_designer_tab(state: AppState):
                     lk_field_select = ui.select(
                         catalog_field_options(state.catalog, lookup_only=True),
                         label="Pole Lookup z katalogu", with_input=True,
-                    ).classes("w-full").props("outlined dense")
+                    ).classes("w-full").props("outlined dense options-dense")
                     lk_as = ui.input(label="Jako alias (as)", value="").classes("w-full").props("outlined dense")
                     lk_direction = ui.select(
                         {"forward": "W przód (forward)", "reverse": "Odwrotny (reverse)"},
@@ -305,11 +305,11 @@ def build_designer_tab(state: AppState):
                     lk_target_list_select = ui.select(
                         catalog_list_options(state.catalog),
                         label="Lista docelowa (odwrotne)", with_input=True,
-                    ).classes("w-full").props("outlined dense")
+                    ).classes("w-full").props("outlined dense options-dense")
 
                 # Pola dla condition
                 with ui.column().classes("w-full gap-2") as box_condition:
-                    cond_merge = ui.select({}, label="Wspólne scalenie (merge)", with_input=True).classes("w-full").props("outlined dense")
+                    cond_merge = ui.select({}, label="Wspólne scalenie (merge)", with_input=True).classes("w-full").props("outlined dense options-dense")
                     cond_op = ui.select(options=CONDITION_OPS, value="exists", label="Operator").classes("w-full").props("outlined dense")
                     cond_alias = ui.input(label="Alias", value="source").classes("w-full").props("outlined dense")
                     cond_summary = ui.label("").classes(
@@ -327,7 +327,7 @@ def build_designer_tab(state: AppState):
                     asg_field_select = ui.select(
                         catalog_field_options(state.catalog, mode="writable"),
                         label="Pole docelowe z katalogu", with_input=True,
-                    ).classes("w-full").props("outlined dense")
+                    ).classes("w-full").props("outlined dense options-dense")
                     asg_field = ui.input(label="Pole docelowe (field_id)", value="").classes("w-full").props("outlined dense")
                     asg_field.set_visibility(False)
 

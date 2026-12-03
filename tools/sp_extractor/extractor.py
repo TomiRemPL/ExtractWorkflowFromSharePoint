@@ -496,6 +496,7 @@ class SharePointExtractor:
                         "workflow_type": "site",
                         "workflow_id": wf.get("Id", ""),
                         "enabled": wf.get("Enabled", True),
+                        "superseded": _is_superseded_association(wf, name),
                     })
         except Exception as e:
             self._error("site_workflow_associations", e)
@@ -696,7 +697,20 @@ class SharePointExtractor:
         if before != after:
             info["errors"].append(f"ItemCount changed during read: {before} -> {after}.")
         elif len(rows) != after:
-            info["errors"].append(f"Read {len(rows)} items but ItemCount is {after}.")
+            hidden = self._checked_out_without_version(list_item, g_url) if len(rows) < after else []
+            if hidden and len(rows) + len(hidden) == after:
+                info["checked_out_without_version"] = hidden
+                info["notes"].append(
+                    f"{len(hidden)} file(s) checked out with no checked-in version: counted in ItemCount "
+                    f"but not readable via /items until the owner checks them in."
+                )
+            else:
+                message = f"Read {len(rows)} items but ItemCount is {after}."
+                if hidden:
+                    info["checked_out_without_version"] = hidden
+                    message += (f" {len(hidden)} of the missing items are files with no checked-in version;"
+                                f" the rest is not visible to this account (item-level permissions?).")
+                info["errors"].append(message)
 
         _save_json(self.output_dir / f"20_dane_{safe_title}.json", cleaned)
         _save_json(self.output_dir / f"21_etagi_{safe_title}.json",
@@ -711,6 +725,24 @@ class SharePointExtractor:
             "etag_file": f"21_etagi_{safe_title}.json",
         })
         return info
+
+    def _checked_out_without_version(self, list_item: dict[str, Any], g_url: str) -> list[dict[str, Any]]:
+        """Library files with no checked-in version (counted in ItemCount, absent from /items)."""
+        if list_item.get("BaseType") != 1:
+            return []
+        try:
+            files = self.client.get_all(f"{g_url}/GetCheckedOutFiles()")
+        except Exception as e:
+            logger.warning("GetCheckedOutFiles failed for '%s': %s", list_item.get("Title", ""), e)
+            return []
+        hidden: list[dict[str, Any]] = []
+        for item in files:
+            if not isinstance(item, dict):
+                continue
+            path = item.get("ServerRelativePath")
+            url = str(path.get("DecodedUrl") or "") if isinstance(path, dict) else ""
+            hidden.append({"name": url.rsplit("/", 1)[-1], "checked_out_by_id": item.get("CheckedOutById")})
+        return hidden
 
     def _export_workflows(self, workflows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         logger.info("Exporting %d workflow definitions (.nwf)...", len(workflows))

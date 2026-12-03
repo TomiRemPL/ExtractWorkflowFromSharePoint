@@ -1144,6 +1144,24 @@ Wszystkie wyjścia generatora (raporty Markdown, portal HTML, `pkg_shp_dispatche
     a nie stałego `False`). Przykładowy graf R0013 odtworzony na 010:
     `out_010/automatyzacje/przyklad_R0013_Ustawienie_pola_Jednostka_System.json`, snapshot
     kompletny, 3171 decyzji, 301 proponowanych zmian, `max_updates = 301` (nieuruchamiany).
+  - Analiza eksportu `DaneZeSkryptu_017` (witryna `team/ITMM` „System Informacji Zarządczej IT”,
+    2026-11-26, `complete: false`, 151 błędów) i poprawki ekstraktora (zweryfikowane GET na
+    serwerze przez SSPI oraz testami jednostkowymi):
+    - 145 błędów `nintex_workflow_export` („Workflow not found”) to powiązania **witryny**
+      `… (poprzednia wersja: <data>)` (NWF002–NWF006). GET `_api/web/workflowassociations`:
+      wszystkie 145 mają `Enabled=False`, 6 aktywnych `Enabled=True`. Reguła `superseded`
+      działała wcześniej tylko dla powiązań list; `_extract_site_workflows` stosuje ją teraz też.
+    - 6 błędów `list_data` „Read N items but ItemCount is M” dotyczyło bibliotek dokumentów
+      (R004, R017, R021, R024, R030, „Raporty IT”; bez moderacji i `ForceCheckout`).
+      GET `lists(guid)/GetCheckedOutFiles()` zwrócił dokładnie brakującą liczbę plików
+      (3, 1, 1, 1, 1, 5): pliki wyewidencjonowane bez żadnej zaewidencjonowanej wersji
+      liczą się w `ItemCount`, ale nie są widoczne w `/items` (do czasu zaewidencjonowania
+      przez właściciela). Dla bibliotek (`BaseType=1`) z niedoborem wierszy ekstraktor wywołuje
+      `GetCheckedOutFiles()` i zapisuje `data.checked_out_without_version` (`name`,
+      `checked_out_by_id`). Jeżeli liczba takich plików wyjaśnia cały niedobór, jest to notatka,
+      a lista ma status `complete`; w przeciwnym razie błąd zostaje, z doprecyzowaniem.
+      (Uwaga: `ServerRelativePath.DecodedUrl` zwracany przez SP2019 dubluje ścieżkę witryny,
+      dlatego zapisywana jest tylko nazwa pliku.)
   - Przykładowy graf edytora wizualnego (nieuruchamiany, poza Git):
     `out_008/automatyzacje/przyklad_R0013_Ustawienie_pola_Jednostka_System.json`, odpowiednik
     workflow Nintex „Ustawienie pola Jednostka (System)” (R0013). Nintex pobiera R0005 przez

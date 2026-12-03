@@ -19,30 +19,41 @@ from core.automation_service import (
 )
 from core.config_service import REPO_ROOT, list_export_dirs
 from tools.sp_automation.catalog import Catalog
-from ui.state import AppState
+from ui.state import AppState, RelationsViewState
 
 
 def _mermaid_safe(text: str) -> str:
     return text.replace('"', "'").replace("\n", " ").strip()
 
 
-def _build_mermaid(
+def build_relations_mermaid(
     selected_lists: list[ListItemView],
     edges: list[RelationEdgeView],
+    *,
+    highlighted_keys: set[str] | None = None,
 ) -> str:
     if not selected_lists:
         return "flowchart LR\n  empty[\"Wybierz listy po lewej stronie\"]"
     lines = [
         "flowchart LR",
+        "  classDef selectedList fill:#dcfce7,stroke:#16a34a,stroke-width:3px,color:#14532d",
         "  classDef userList fill:#dbeafe,stroke:#2563eb,color:#1e3a8a",
         "  classDef systemList fill:#fef3c7,stroke:#d97706,color:#78350f",
         "  classDef externalList fill:#f1f5f9,stroke:#64748b,color:#334155",
     ]
+    highlighted = highlighted_keys or set()
     node_ids: dict[str, str] = {}
     for idx, item in enumerate(selected_lists):
         nid = f"L{idx}"
         node_ids[item.key] = nid
-        kind = "externalList" if item.is_external else "systemList" if item.is_system else "userList"
+        if item.key in highlighted:
+            kind = "selectedList"
+        elif item.is_external:
+            kind = "externalList"
+        elif item.is_system:
+            kind = "systemList"
+        else:
+            kind = "userList"
         title = item.title + (" (systemowa)" if item.is_system else "")
         lines.append(f'  {nid}["{_mermaid_safe(title)}"]:::{kind}')
     for edge in edges:
@@ -60,11 +71,20 @@ def _build_mermaid(
     return "\n".join(lines)
 
 
-def _relations_legend() -> None:
-    with ui.row().classes("items-center gap-3 text-xs"):
-        ui.label("Użytkownika / nieoznaczone").classes("bg-blue-100 text-blue-900 rounded px-2 py-1")
+_build_mermaid = build_relations_mermaid
+
+
+def relations_legend() -> None:
+    with ui.row().classes("items-center gap-3 text-xs flex-wrap"):
+        ui.label("Wybrane (zaznaczone) tabele").classes(
+            "bg-emerald-100 text-emerald-900 border border-emerald-600 font-medium rounded px-2 py-1"
+        )
+        ui.label("Użytkownika / nieoznaczone (powiązane)").classes("bg-blue-100 text-blue-900 rounded px-2 py-1")
         ui.label("Systemowe").classes("bg-amber-100 text-amber-900 rounded px-2 py-1")
         ui.label("Poza katalogiem / nierozpoznane").classes("bg-slate-100 text-slate-700 rounded px-2 py-1")
+
+
+_relations_legend = relations_legend
 
 
 def build_relations_tab(
@@ -137,7 +157,7 @@ def build_relations_tab(
         ).classes("text-sm text-slate-500 -mt-2")
         cmp_options_map: dict[int, ComparisonOption] = {}
         with ui.row().classes("w-full items-end gap-4"):
-            cmp_select = ui.select(options={}, label="Ścieżka do porównania").classes("flex-1").props("outlined dense")
+            cmp_select = ui.select(options={}, label="Ścieżka do porównania").classes("flex-1").props("outlined dense options-dense")
             cmp_spinner = ui.spinner(size="sm").classes("hidden")
             cmp_btn = ui.button("Porównaj", icon="compare_arrows").props("unelevated color=primary")
         cmp_status = ui.label("Wybierz ścieżkę i kliknij Porównaj.").classes("text-sm text-slate-600")
@@ -151,8 +171,8 @@ def build_relations_tab(
                 {"name": "status", "label": "Wynik", "field": "status", "align": "left"},
             ],
             rows=[],
-            pagination=15,
-        ).classes("w-full")
+            pagination=0,
+        ).props("dense flat bordered").classes("w-full dora-compact-table")
         with ui.row().classes("w-full justify-end"):
             ui.button("Zamknij", on_click=cmp_dialog.close).props("flat color=primary")
 
@@ -225,7 +245,7 @@ def build_relations_tab(
                 label="Wykryte eksporty",
                 value=cfg.relations_in if cfg.relations_in in export_dirs else None,
                 on_change=_pick_dir,
-            ).classes("w-72").props("outlined dense")
+            ).classes("w-72").props("outlined dense options-dense")
 
             load_spinner = ui.spinner(size="sm").classes("hidden")
             load_btn = ui.button("Wczytaj", icon="upload_file").props("unelevated color=primary")
@@ -276,15 +296,15 @@ def build_relations_tab(
                     rows=[],
                     row_key="key",
                     selection="multiple",
-                    pagination=12,
-                ).classes("w-full")
+                    pagination=0,
+                ).props("dense flat bordered").classes("w-full dora-compact-table")
                 list_filter.bind_value(list_table, "filter")
 
             # Prawy panel: Ścieżki, Mapa, Tabela relacji, Szczegóły
             with ui.column().classes("w-2/3 flex-1 gap-4"):
                 with ui.row().classes("w-full items-end gap-3 flex-wrap"):
-                    path_start = ui.select(options={}, label="Ścieżka od").classes("flex-1 min-w-[180px]").props("outlined dense")
-                    path_end = ui.select(options={}, label="do").classes("flex-1 min-w-[180px]").props("outlined dense")
+                    path_start = ui.select(options={}, label="Ścieżka od").classes("flex-1 min-w-[180px]").props("outlined dense options-dense")
+                    path_end = ui.select(options={}, label="do").classes("flex-1 min-w-[180px]").props("outlined dense options-dense")
                     btn_paths = ui.button("Pokaż ścieżki", icon="route").props("outline color=primary")
 
                 with ui.card().classes("w-full bg-slate-50 p-4 shadow-none border border-slate-200"):
@@ -307,8 +327,8 @@ def build_relations_tab(
                     rows=[],
                     row_key="key",
                     selection="single",
-                    pagination=8,
-                ).classes("w-full")
+                    pagination=0,
+                ).props("dense flat bordered").classes("w-full dora-compact-table")
 
                 details_box = ui.textarea(
                     label="Szczegóły wybranej listy / relacji / ścieżek",
@@ -328,6 +348,14 @@ def build_relations_tab(
             show_ignored_fields=bool(show_ignored_chk.value),
         )
         local_state["visible_edges"] = visible_edges
+        state.set_relations_view(
+            RelationsViewState(
+                data=data,
+                selected_keys=set(local_state["selected_keys"]),
+                visible_lists=selected_lists,
+                visible_edges=visible_edges,
+            )
+        )
         ignored_lbl.text = (
             f"Pominięte relacje pól systemowych: {data.ignored_count}"
             + (" (obecnie pokazane)." if show_ignored_chk.value else ".")
@@ -351,7 +379,11 @@ def build_relations_tab(
         edge_table.selected = [row for row in edge_table.rows if row["key"] in selected_edge_keys]
         edge_table.update()
 
-        mermaid_code = _build_mermaid(selected_lists, visible_edges)
+        mermaid_code = build_relations_mermaid(
+            selected_lists,
+            visible_edges,
+            highlighted_keys=local_state["selected_keys"],
+        )
         if not selected_lists and local_state["selected_keys"] and not show_system_chk.value:
             mermaid_code = 'flowchart LR\n  empty["Brak widocznych list. Pokaż listy systemowe lub zmień wybór."]'
         local_state["mermaid_code"] = mermaid_code
@@ -479,6 +511,7 @@ def build_relations_tab(
         except Exception as exc:
             local_state["data"] = None
             state.set_catalog(None)
+            state.set_relations_view(None)
             if on_catalog_loaded:
                 on_catalog_loaded(None)
             status_lbl.text = "Nie udało się wczytać eksportu."

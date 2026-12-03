@@ -5,6 +5,7 @@ from nicegui import ui
 
 from tools.nwf_report.app_info import APPLICATION_NOTICE, APP_VERSION, AUTHOR
 from ui.state import AppState
+from ui.tab_data_download import build_data_download_tab
 from ui.tab_designer import build_designer_tab
 from ui.tab_extract import build_extract_tab
 from ui.tab_relations import build_relations_tab
@@ -17,6 +18,39 @@ def build_main_page(state: AppState) -> None:
     """Buduje główny widok aplikacji NiceGUI."""
     ui.colors(primary="#1d4ed8", secondary="#475569", accent="#2563eb")
     ui.query("body").classes("bg-slate-50 text-slate-800")
+    ui.add_css(
+        """
+        .dora-compact-table .q-table th,
+        .dora-compact-table .q-table td {
+            padding: 2px 8px !important;
+            height: 22px !important;
+            font-size: 12px !important;
+            line-height: 1.2 !important;
+        }
+        .dora-compact-table .q-table thead tr,
+        .dora-compact-table .q-table tbody tr {
+            height: 22px !important;
+        }
+        .dora-compact-table .q-table__top,
+        .dora-compact-table .q-table__bottom {
+            min-height: 26px !important;
+            padding: 2px 8px !important;
+            font-size: 11px !important;
+        }
+        .dora-compact-table .q-checkbox__inner {
+            font-size: 24px !important;
+            width: 24px !important;
+            min-width: 24px !important;
+            height: 24px !important;
+            padding: 2px !important;
+        }
+        .q-menu .q-item--dense {
+            min-height: 24px !important;
+            padding: 2px 10px !important;
+            font-size: 12px !important;
+        }
+        """
+    )
 
     # Dialog: O aplikacji
     about_dialog = ui.dialog()
@@ -74,11 +108,14 @@ def build_main_page(state: AppState) -> None:
             with ui.tab_panel("automation").classes("p-0 gap-4"):
                 with ui.tabs(value="relations").classes("w-full bg-white rounded-xl shadow-sm px-2") as auto_tabs:
                     ui.tab("relations", label="Relacje offline", icon="hub")
+                    ui.tab("data_download", label="Pobieranie danych", icon="download")
                     ui.tab("designer", label="Projektant (prototyp offline)", icon="schema")
 
                 with ui.tab_panels(auto_tabs, value="relations").classes("w-full bg-transparent p-0 mt-4"):
                     with ui.tab_panel("relations").classes("p-0"):
                         build_relations_tab(state)
+                    with ui.tab_panel("data_download").classes("p-0"):
+                        build_data_download_tab(state)
                     with ui.tab_panel("designer").classes("p-0"):
                         refresh_designer_canvas = build_designer_tab(state)
 
