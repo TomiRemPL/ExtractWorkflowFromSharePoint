@@ -16,6 +16,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from ui.layout import build_main_page
 from ui.state import AppState
+from ui.tab_data_download import build_relations_map_page
 
 APP_STATE = AppState.create()
 
@@ -44,6 +45,11 @@ def _shutdown() -> None:
 @ui.page("/")
 def index_page() -> None:
     build_main_page(APP_STATE)
+
+
+@ui.page("/relations-map")
+def relations_map_page() -> None:
+    build_relations_map_page(APP_STATE)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

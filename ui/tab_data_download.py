@@ -49,6 +49,72 @@ def _extract_row_dict(args: Any) -> dict[str, Any] | None:
     return None
 
 
+def _build_relations_mermaid_code(view: RelationsViewState | None) -> str:
+    """Buduje kod diagramu Mermaid dla aktywnego widoku relacji."""
+    if not view or not view.visible_lists:
+        return 'flowchart LR\n  empty["Brak zaznaczonych tabel w zakładce Relacje offline"]'
+    return build_relations_mermaid(
+        view.visible_lists,
+        view.visible_edges,
+        highlighted_keys=view.selected_keys,
+    )
+
+
+def build_relations_map_page(state: AppState) -> None:
+    """Buduje osobne okno przeglądarki (/relations-map) z interaktywną mapą powiązań tabel."""
+    ui.page_title("Mapa powiązań tabel — DORA")
+    ui.colors(primary="#1d4ed8", secondary="#475569", accent="#2563eb")
+    ui.query("body").classes("bg-slate-50 text-slate-800 m-0 p-0")
+
+    local_map: dict[str, Any] = {
+        "zoom": 100,
+        "mermaid_code": _build_relations_mermaid_code(state.relations_view),
+    }
+
+    with ui.column().classes("w-screen h-screen flex flex-col bg-slate-50 gap-0 p-0"):
+        with ui.row().classes(
+            "w-full items-center justify-between bg-slate-200/80 border-b border-slate-300 px-4 py-2 gap-2"
+        ):
+            with ui.row().classes("items-center gap-2"):
+                ui.icon("account_tree").classes("text-blue-700 text-lg")
+                ui.label("Mapa powiązań tabel (Mermaid)").classes("text-sm font-semibold text-slate-800")
+            with ui.row().classes("items-center gap-1"):
+                zoom_label = ui.label("100%").classes("text-xs text-slate-600 w-10 text-center")
+
+                def _set_zoom(new_zoom: int) -> None:
+                    z = max(50, min(250, new_zoom))
+                    local_map["zoom"] = z
+                    zoom_label.text = f"{z}%"
+                    map_zoom_wrap.style(f"width: {z}%; min-width: {int(720 * z / 100)}px;")
+
+                ui.button(icon="zoom_out", on_click=lambda: _set_zoom(local_map["zoom"] - 25)).props(
+                    "outline color=primary size=xs"
+                ).tooltip("Pomniejsz")
+                ui.button("100%", on_click=lambda: _set_zoom(100)).props(
+                    "outline color=primary size=xs"
+                )
+                ui.button(icon="zoom_in", on_click=lambda: _set_zoom(local_map["zoom"] + 25)).props(
+                    "outline color=primary size=xs"
+                ).tooltip("Powiększ")
+                ui.button("Zamknij", icon="close").props("unelevated color=primary size=xs").on(
+                    "click",
+                    js_handler="() => window.close()",
+                )
+
+        with ui.scroll_area().classes("w-full flex-1 bg-white p-4"):
+            relations_legend()
+            with ui.column().style("width: 100%; min-width: 720px;") as map_zoom_wrap:
+                mermaid_view = ui.mermaid(local_map["mermaid_code"]).classes("w-full")
+
+    def _on_relations_update(view: RelationsViewState | None) -> None:
+        code = _build_relations_mermaid_code(view)
+        local_map["mermaid_code"] = code
+        mermaid_view.set_content(code)
+
+    state.on_relations_change(_on_relations_update)
+    ui.context.client.on_disconnect(lambda: state.off_relations_change(_on_relations_update))
+
+
 def build_data_download_tab(
     state: AppState,
     presets_dir: Path = DEFAULT_EXPORT_PRESETS_DIR,
@@ -65,14 +131,14 @@ def build_data_download_tab(
         "map_zoom": 100,
     }
 
-    # --- Pływające, przesuwane okno z mapą powiązań (Mermaid) ---
+    # --- Pływające, przesuwane okno z mapą powiązań (fallback przy blokadzie popupów) ---
     floating_map_window = (
         ui.card()
         .classes("bg-slate-50 border border-slate-300 rounded-xl shadow-2xl p-0 flex flex-col")
         .style(
             "position: fixed; top: 72px; right: 24px; width: 780px; height: 560px; "
-            "min-width: 420px; min-height: 320px; max-width: 95vw; max-height: 90vh; "
-            "z-index: 5000; resize: both; overflow: hidden;"
+            "min-width: 420px; min-height: 320px; max-width: 100vw; max-height: 100vh; "
+            "z-index: 5000; overflow: hidden;"
         )
     )
     floating_map_window.visible = False
@@ -103,6 +169,9 @@ def build_data_download_tab(
                 ui.button(icon="zoom_in", on_click=lambda: _set_map_zoom(local["map_zoom"] + 25)).props(
                     "outline color=primary size=xs"
                 ).tooltip("Powiększ")
+                map_maximize_btn = ui.button(icon="fullscreen").props(
+                    "outline color=primary size=xs"
+                ).tooltip("Maksymalizuj / Przywróć")
                 ui.button(
                     "Zamknij",
                     icon="close",
@@ -113,6 +182,12 @@ def build_data_download_tab(
             relations_legend()
             with ui.column().style("width: 100%; min-width: 720px;") as map_zoom_wrap:
                 floating_mermaid_view = ui.mermaid(local["mermaid_code"]).classes("w-full")
+
+        map_resize_handle = (
+            ui.icon("south_east")
+            .classes("text-slate-400 text-sm select-none")
+            .style("position: absolute; right: 4px; bottom: 4px; cursor: nwse-resize; z-index: 10;")
+        )
 
     with ui.column().classes("w-full gap-4"):
         with ui.card().classes("w-full bg-white rounded-xl shadow-sm p-4 gap-2"):
@@ -574,14 +649,7 @@ def build_data_download_tab(
         _refresh_fields_and_text_preview()
         _refresh_selected_columns_ui()
 
-        if not view or not view.visible_lists:
-            mermaid_code = 'flowchart LR\n  empty["Brak zaznaczonych tabel w zakładce Relacje offline"]'
-        else:
-            mermaid_code = build_relations_mermaid(
-                view.visible_lists,
-                view.visible_edges,
-                highlighted_keys=view.selected_keys,
-            )
+        mermaid_code = _build_relations_mermaid_code(view)
         local["mermaid_code"] = mermaid_code
         floating_mermaid_view.set_content(mermaid_code)
 
@@ -593,13 +661,48 @@ def build_data_download_tab(
         try:
             ui.run_javascript(
                 f"""
-                (() => {{
+                requestAnimationFrame(() => {{
                     const win = document.getElementById('c{floating_map_window.id}');
                     const handle = document.getElementById('c{map_drag_handle.id}');
+                    const resizeHandle = document.getElementById('c{map_resize_handle.id}');
+                    const maxBtn = document.getElementById('c{map_maximize_btn.id}');
                     if (!win || !handle || handle.dataset.doraDragBound) return;
                     handle.dataset.doraDragBound = '1';
+
+                    let isMaximized = false;
+                    let savedRect = null;
+
+                    const toggleMaximize = () => {{
+                        if (!isMaximized) {{
+                            const rect = win.getBoundingClientRect();
+                            savedRect = {{
+                                left: rect.left + 'px',
+                                top: rect.top + 'px',
+                                width: rect.width + 'px',
+                                height: rect.height + 'px',
+                            }};
+                            win.style.right = 'auto';
+                            win.style.bottom = 'auto';
+                            win.style.left = '8px';
+                            win.style.top = '8px';
+                            win.style.width = 'calc(100vw - 16px)';
+                            win.style.height = 'calc(100vh - 16px)';
+                            isMaximized = true;
+                        }} else if (savedRect) {{
+                            win.style.left = savedRect.left;
+                            win.style.top = savedRect.top;
+                            win.style.width = savedRect.width;
+                            win.style.height = savedRect.height;
+                            isMaximized = false;
+                        }}
+                    }};
+
+                    if (maxBtn) {{
+                        maxBtn.addEventListener('click', toggleMaximize);
+                    }}
+
                     handle.addEventListener('pointerdown', (e) => {{
-                        if (e.button !== 0 || e.target.closest('button')) return;
+                        if (e.button !== 0 || e.target.closest('button') || isMaximized) return;
                         e.preventDefault();
                         const rect = win.getBoundingClientRect();
                         win.style.right = 'auto';
@@ -617,13 +720,42 @@ def build_data_download_tab(
                             win.style.top = nextY + 'px';
                         }};
                         const onUp = () => {{
-                            document.removeEventListener('pointermove', onMove);
-                            document.removeEventListener('pointerup', onUp);
+                            window.removeEventListener('pointermove', onMove);
+                            window.removeEventListener('pointerup', onUp);
                         }};
-                        document.addEventListener('pointermove', onMove);
-                        document.addEventListener('pointerup', onUp);
+                        window.addEventListener('pointermove', onMove);
+                        window.addEventListener('pointerup', onUp);
                     }});
-                }})();
+
+                    if (resizeHandle) {{
+                        resizeHandle.addEventListener('pointerdown', (e) => {{
+                            if (e.button !== 0 || isMaximized) return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const rect = win.getBoundingClientRect();
+                            win.style.right = 'auto';
+                            win.style.bottom = 'auto';
+                            win.style.left = rect.left + 'px';
+                            win.style.top = rect.top + 'px';
+                            const startX = e.clientX;
+                            const startY = e.clientY;
+                            const startW = rect.width;
+                            const startH = rect.height;
+                            const onResize = (ev) => {{
+                                const nextW = Math.max(420, Math.min(window.innerWidth - rect.left - 8, startW + (ev.clientX - startX)));
+                                const nextH = Math.max(320, Math.min(window.innerHeight - rect.top - 8, startH + (ev.clientY - startY)));
+                                win.style.width = nextW + 'px';
+                                win.style.height = nextH + 'px';
+                            }};
+                            const onUp = () => {{
+                                window.removeEventListener('pointermove', onResize);
+                                window.removeEventListener('pointerup', onUp);
+                            }};
+                            window.addEventListener('pointermove', onResize);
+                            window.addEventListener('pointerup', onUp);
+                        }});
+                    }}
+                }});
                 """
             )
         except RuntimeError:
@@ -737,7 +869,29 @@ def build_data_download_tab(
 
     lists_table.on("rowClick", _on_list_row_click)
     fields_table.on("rowDblclick", _on_field_row_dblclick)
-    show_map_btn.on_click(_open_floating_map)
+    def _on_show_map_click(e: Any = None) -> None:
+        args = getattr(e, "args", None)
+        if isinstance(args, dict) and args.get("opened"):
+            return
+        _open_floating_map()
+
+    show_map_btn.on(
+        "click",
+        handler=_on_show_map_click,
+        js_handler="""() => {
+            const win = window.open(
+                '/relations-map',
+                'dora_relations_map',
+                'popup=yes,width=1024,height=740,resizable=yes,scrollbars=yes'
+            );
+            if (win && !win.closed) {
+                win.focus();
+                emit({opened: true});
+            } else {
+                emit({opened: false});
+            }
+        }""",
+    )
     add_field_btn.on_click(_on_add_selected_field)
     clear_cols_btn.on_click(_on_clear_columns)
     download_btn.on_click(_on_download_data)

@@ -77,6 +77,11 @@ class AppState:
         """Rejestruje callback wywoływany przy zmianie aktywnego widoku relacji."""
         self._relations_listeners.append(callback)
 
+    def off_relations_change(self, callback: Callable[[RelationsViewState | None], None]) -> None:
+        """Wyrejestrowuje callback zmiany aktywnego widoku relacji."""
+        if callback in self._relations_listeners:
+            self._relations_listeners.remove(callback)
+
     def set_relations_view(self, view: RelationsViewState | None) -> None:
         """Ustawia bieżący widok relacji i powiadamia subskrybentów."""
         self.relations_view = view
